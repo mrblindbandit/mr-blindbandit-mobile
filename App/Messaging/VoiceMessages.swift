@@ -122,14 +122,12 @@ enum VoiceSender {
                 try? data.write(to: local)
                 LocalMessageStore.shared.store(payload, msgID: id, sender: "You", expiresIn: nil)
             }
-            UIAccessibility.post(notification: .announcement, argument: "Couldn't send encrypted voice. Trying transcript fallback.")
-        } else {
-            UIAccessibility.post(notification: .announcement, argument: "Voice upload failed. Trying transcript fallback.")
         }
         guard !listenOnce, E2EEService.shared.isE2EEDisabled(chat.key) else {
             UIAccessibility.post(notification: .announcement, argument: "Voice message not sent. Try again.")
             return false
         }
+        UIAccessibility.post(notification: .announcement, argument: "Voice unavailable. Trying transcript fallback.")
         // Fallback: keep audio on this device + send transcript so the row still has a play control locally.
         let localID = "local-voice-" + UUID().uuidString
         let local = VoiceSender.cacheDir.appendingPathComponent(localID + ".m4a")

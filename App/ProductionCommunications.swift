@@ -2832,7 +2832,7 @@ final class ProductionCommunicationsService: ObservableObject {
     func reset() {
         AIPersona.serverHandle = ""
         ChatCache.clear()
-        if isInCall { finishCall(notifyServer: true, announcement: "Call ended.") }
+        if isInCall || activeCallID != nil { finishCall(notifyServer: true, announcement: "Call ended.") }
         incomingCall = nil
         stopPolling()
         callHistory = []

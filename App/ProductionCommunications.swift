@@ -1941,6 +1941,10 @@ final class ProductionCommunicationsService: ObservableObject {
         defer { joiningCallID = nil }
         do {
             let response = try await BlindbanditAPI.joinCall(id: id)
+            guard !EndedCalls.contains(id), activeCallID == nil || activeCallID == id else {
+                await BlindbanditAPI.endCall(id: id)
+                return false
+            }
             if let invite {
                 callPeerName = CallPeerLabel.spoken(name: invite.group_name ?? invite.from_name, handle: invite.from_handle)
                 callGroupID = invite.group_id
@@ -1959,6 +1963,10 @@ final class ProductionCommunicationsService: ObservableObject {
             callKeyPeerHandle = peer
             // Prefer a quick key wait so CallKit audio isn't stalled for ~8 s; announce clearly if missing.
             let callKey = response.usesAgora ? nil : await awaitCallKey(callID: id, handle: peer, groupID: callGroupID, attempts: 1)
+            guard !EndedCalls.contains(id), activeCallID == nil || activeCallID == id else {
+                await BlindbanditAPI.endCall(id: id)
+                return false
+            }
             if callKey == nil && !response.usesAgora {
                 statusMessage = "Connecting without call encryption. Waiting for the other person's keys…"
                 UIAccessibility.post(notification: .announcement, argument: statusMessage)
@@ -1983,9 +1991,10 @@ final class ProductionCommunicationsService: ObservableObject {
             }
             return true
         } catch {
-            incomingCall = nil
+            if incomingCall?.id == id { incomingCall = nil }
             await BlindbanditAPI.endCall(id: id)
             CallKitManager.shared.reportEnded(callID: id, reason: .failed)
+            guard !EndedCalls.contains(id), activeCallID == nil || activeCallID == id else { return false }
             teardownRoom()
             CallSounds.busyOrFailed()
             statusMessage = (error as? CommunicationsError)?.isMissingRoute == true
@@ -2112,15 +2121,27 @@ final class ProductionCommunicationsService: ObservableObject {
         roomObserver = observer
         UserDefaults.standard.set(serverURL, forKey: "livekit.lastURL")
         try await newRoom.connect(url: serverURL, token: grant.token)
+        guard activeCallID == response.id, !EndedCalls.contains(response.id) else {
+            await newRoom.disconnect()
+            throw CancellationError()
+        }
         room = newRoom
         isVideoCall = video
         micEnabled = true
         // Keep Apple voice processing / AEC on — bypassing it makes speakerphone echo badly.
         AudioManager.shared.isVoiceProcessingBypassed = false
         try await newRoom.localParticipant.setMicrophone(enabled: true)
+        guard activeCallID == response.id, !EndedCalls.contains(response.id) else {
+            await newRoom.disconnect()
+            throw CancellationError()
+        }
         let startCameraOff = UserDefaults.standard.bool(forKey: "startCallsWithCameraOff")
         if video && !startCameraOff {
             _ = try await newRoom.localParticipant.setCamera(enabled: true)
+            guard activeCallID == response.id, !EndedCalls.contains(response.id) else {
+                await newRoom.disconnect()
+                throw CancellationError()
+            }
             cameraEnabled = true
             speakerOn = true
             applySpeaker()

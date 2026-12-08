@@ -840,8 +840,14 @@ enum BlindbanditAPI {
         try await postNewCall(["handle": handle, "to_handle": handle, "kind": video ? "video" : "voice"])
     }
 
-    /// Reads the server call preference. Agora is the default. A LiveKit preference is obeyed.
+    private static var cachedCallProvider: (field: String?, fetchedAt: Date)?
+
+    /// Reads the server call preference. A short-lived cache avoids a serial network request
+    /// on every call while still picking up changes made in the admin panel.
     static func callCreateProviderField() async -> String? {
+        if let cached = cachedCallProvider, Date().timeIntervalSince(cached.fetchedAt) < 25 {
+            return cached.field
+        }
         var preferred: String?
         var configured: Bool?
         if let data = try? await request("v1/social/rtc/config", timeout: 4),
@@ -852,7 +858,11 @@ enum BlindbanditAPI {
                 configured = agora["configured"] as? Bool
             }
         }
-        return CallProviderPlan.createField(serverPreferred: preferred, agoraConfigured: configured)
+        let field = CallProviderPlan.createField(serverPreferred: preferred, agoraConfigured: configured)
+        if preferred != nil || configured != nil {
+            cachedCallProvider = (field, Date())
+        }
+        return field
     }
 
     private static func postNewCall(_ fields: [String: Any]) async throws -> BlindbanditCallResponse {
@@ -1700,15 +1710,12 @@ final class ProductionCommunicationsService: ObservableObject {
             let response = try await created
             CallTiming.step("server call created + token")
             createdID = response.id
-            CallKitManager.shared.rebind(from: localID, to: response.id)
-            if EndedCalls.contains(localID) {
+            if EndedCalls.contains(localID) || activeCallID != localID {
                 // User hung up while we were creating the call.
-                CallSounds.stopOutgoingProgress()
                 await BlindbanditAPI.endCall(id: response.id)
-                CallKitManager.shared.reportEnded(callID: response.id, reason: nil)
-                if activeCallID == localID { activeCallID = nil }
                 return
             }
+            CallKitManager.shared.rebind(from: localID, to: response.id)
             callKeyPeerHandle = handle
             // Phase 2: server minted the call (status typically ringing) — switch dial → US ringback.
             beginOutgoingRinging()
@@ -1725,6 +1732,13 @@ final class ProductionCommunicationsService: ObservableObject {
             if callKey != nil, groupID != nil { startCallKeyPolling(callID: response.id) }
         } catch {
             CallTiming.step("failed: \(error.localizedDescription)")
+            // A cancelled attempt may finish after another call has started. Never tear
+            // down the newer call or replace its status with this attempt's error.
+            let ownsCurrentCall = activeCallID == localID || (createdID != nil && activeCallID == createdID)
+            guard ownsCurrentCall else {
+                if let createdID { await BlindbanditAPI.endCall(id: createdID) }
+                return
+            }
             if let createdID {
                 CallKitManager.shared.reportEnded(callID: createdID, reason: .failed)
                 await BlindbanditAPI.endCall(id: createdID)
@@ -2637,7 +2651,7 @@ final class ProductionCommunicationsService: ObservableObject {
             try? await closingRoom?.localParticipant.setMicrophone(enabled: false)
             _ = try? await closingRoom?.localParticipant.setCamera(enabled: false)
             await closingRoom?.disconnect()
-            if notifyServer, let id { await BlindbanditAPI.endCall(id: id) }
+            if notifyServer, let id, !id.hasPrefix("local-") { await BlindbanditAPI.endCall(id: id) }
             await self.refreshCallHistory()
         }
         if let id { CallKitManager.shared.reportEnded(callID: id, reason: nil) }

@@ -180,20 +180,44 @@ struct DialerView: View {
     }
 
     private func placeCall() {
+        guard !communications.isInCall, communications.activeCallID == nil else {
+            status = "You're already in a call."
+            UIAccessibility.post(notification: .announcement, argument: status)
+            return
+        }
         let normalized = CallNumberDirectory.normalize(digits)
         guard !normalized.isEmpty else { return }
         placing = true
         status = "Looking up…"
         CallSounds.closeDialer()
+        CallSounds.callInitiated()
+        UIAccessibility.post(notification: .announcement, argument: "Looking up number")
         Task {
             let handle: String?
             if let local = CallNumberDirectory.resolve(normalized) {
                 handle = local
-            } else if let resolved = try? await BlindbanditAPI.resolveCallNumber(normalized) {
-                CallNumberDirectory.assign(number: resolved.callNumber, handle: resolved.handle)
-                handle = resolved.handle
             } else {
-                handle = nil
+                do {
+                    let resolved = try await BlindbanditAPI.resolveCallNumber(normalized)
+                    CallNumberDirectory.assign(number: resolved.callNumber, handle: resolved.handle)
+                    handle = resolved.handle
+                } catch let error as CommunicationsError {
+                    if case .notFound = error {
+                        handle = nil
+                    } else {
+                        placing = false
+                        CallSounds.busyOrFailed()
+                        status = "Could not look up number: \(error.localizedDescription)"
+                        UIAccessibility.post(notification: .announcement, argument: status)
+                        return
+                    }
+                } catch {
+                    placing = false
+                    CallSounds.busyOrFailed()
+                    status = "Could not look up number: \(error.localizedDescription)"
+                    UIAccessibility.post(notification: .announcement, argument: status)
+                    return
+                }
             }
             guard let handle else {
                 placing = false

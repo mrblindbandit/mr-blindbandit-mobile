@@ -24,12 +24,13 @@ final class BitesFeedModel: ObservableObject {
     private var didLoadOnce = false
     private let pageSize = 20
     private var feedOffset = 0
+    private var feedGeneration = 0
 
     func bootstrap() async {
         if !didLoadOnce {
             let cached = BitesAPI.cachedNewsfeed()
             if !cached.isEmpty {
-                items = cached
+                items = merge(videos: [], feed: cached, into: [])
                 didLoadOnce = true
             }
             composerDraft = UserDefaults.standard.string(forKey: SettingsKey.bitesComposerDraft) ?? ""
@@ -38,6 +39,9 @@ final class BitesFeedModel: ObservableObject {
     }
 
     func reload(forceSpinner: Bool = false) async {
+        guard !refreshing else { return }
+        refreshing = true
+        feedGeneration += 1
         if forceSpinner { loading = true }
         defer { loading = false; refreshing = false }
         do {
@@ -117,15 +121,18 @@ final class BitesFeedModel: ObservableObject {
     }
 
     func loadMore() async {
-        guard !loadingMore, !reachedEnd, !loading else { return }
+        guard !loadingMore, !reachedEnd, !loading, !refreshing else { return }
         loadingMore = true
         defer { loadingMore = false }
+        let generation = feedGeneration
         do {
             let feed = try await BitesAPI.newsfeed(limit: pageSize, offset: feedOffset, useCache: false)
+            guard generation == feedGeneration else { return }
             feedOffset += feed.count
             items = merge(videos: [], feed: feed, into: items)
             if feed.count < pageSize { reachedEnd = true }
         } catch {
+            guard generation == feedGeneration else { return }
             offlineHint = true
         }
     }

@@ -101,9 +101,16 @@ enum VoiceSender {
         defer { try? FileManager.default.removeItem(at: file) }
         if let media = await upload(data, duration: duration, transcript: transcript, listenOnce: listenOnce, chat: chat) {
             let payload = E2EEPayload(t: "voice", media: media)
-            var ok = false
-            if case .group(let gid) = chat { ok = (try? await E2EEService.shared.sendGroup(id: gid, payload: payload, viewOnce: listenOnce)) == true }
-            else { ok = (try? await E2EEService.shared.sendDM(handle: handle, payload: payload, viewOnce: listenOnce, chatKey: chat.key)) != nil }
+            let ok: Bool
+            do {
+                if case .group(let gid) = chat { ok = try await E2EEService.shared.sendGroup(id: gid, payload: payload, viewOnce: listenOnce) }
+                else { ok = try await E2EEService.shared.sendDM(handle: handle, payload: payload, viewOnce: listenOnce, chatKey: chat.key) != nil }
+            } catch {
+                // A timed-out encrypted send may already have reached the server.
+                // Sending a transcript here could duplicate it and expose its contents.
+                UIAccessibility.post(notification: .announcement, argument: "Voice message could not be confirmed. Check the conversation before retrying.")
+                return false
+            }
             if ok {
                 CallSounds.messageSent()
                 UIAccessibility.post(notification: .announcement, argument: "Sent")
@@ -118,6 +125,10 @@ enum VoiceSender {
             UIAccessibility.post(notification: .announcement, argument: "Couldn't send encrypted voice. Trying transcript fallback.")
         } else {
             UIAccessibility.post(notification: .announcement, argument: "Voice upload failed. Trying transcript fallback.")
+        }
+        guard !listenOnce, E2EEService.shared.isE2EEDisabled(chat.key) else {
+            UIAccessibility.post(notification: .announcement, argument: "Voice message not sent. Try again.")
+            return false
         }
         // Fallback: keep audio on this device + send transcript so the row still has a play control locally.
         let localID = "local-voice-" + UUID().uuidString

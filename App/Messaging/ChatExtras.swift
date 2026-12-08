@@ -73,16 +73,28 @@ enum PollSender {
     @MainActor
     static func send(question: String, options: [String], multiple: Bool, chat: ChatRef, handle: String) async -> Bool {
         let payload = E2EEPayload(t: "poll", body: question, poll: .init(question: question, options: options, multiple: multiple))
-        switch chat {
-        case .group(let gid):
-            if (try? await E2EEService.shared.sendGroup(id: gid, payload: payload)) == true { return true }
+        do {
+            switch chat {
+            case .group(let gid):
+                if try await E2EEService.shared.sendGroup(id: gid, payload: payload) { return true }
+            case .dm:
+                if try await E2EEService.shared.sendDM(handle: handle, payload: payload, chatKey: chat.key) != nil { return true }
+            }
+        } catch {
+            // The server may have accepted an encrypted POST before the response was lost.
+            // Do not send a second copy or silently downgrade it to plaintext.
+            return false
+        }
+        // Fallback is only permitted when encryption was explicitly disabled for this chat.
+        guard E2EEService.shared.isE2EEDisabled(chat.key) else { return false }
+        if case .group(let gid) = chat {
             let r = try? await SecurityAPI.gated(.polls) {
                 try await BlindbanditAPI.request("v1/social/groups/\(ChatRef.escape(gid))/polls", method: "POST",
                                                  body: ["question": question, "options": options, "multi": multiple, "anonymous": false])
             }
             if r != nil { return true }
-        case .dm:
-            if (try? await E2EEService.shared.sendDM(handle: handle, payload: payload, chatKey: chat.key)) != nil { return true }
+            // A failed POST can have committed; do not send a second copy.
+            return false
         }
         // Last resort: a readable text poll so the chat still works.
         let text = "📊 Poll: \(question)\n" + options.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n") + "\nReply with a number."
@@ -92,11 +104,12 @@ enum PollSender {
 
     @MainActor
     static func vote(pollMsgID: String, options: [Int], chat: ChatRef, handle: String, me: String) async {
-        LocalMessageStore.shared.mutate { $0.votes[pollMsgID, default: [:]][me] = options }
         let p = E2EEPayload(t: "vote", vote: options, target_msg_id: pollMsgID)
-        if case .group(let gid) = chat { _ = try? await E2EEService.shared.sendGroup(id: gid, payload: p) }
-        else { _ = try? await E2EEService.shared.sendDM(handle: handle, payload: p, chatKey: chat.key) }
-        UIAccessibility.post(notification: .announcement, argument: "Vote sent")
+        let sent: Bool
+        if case .group(let gid) = chat { sent = (try? await E2EEService.shared.sendGroup(id: gid, payload: p)) == true }
+        else { sent = (try? await E2EEService.shared.sendDM(handle: handle, payload: p, chatKey: chat.key)) != nil }
+        if sent { LocalMessageStore.shared.mutate { $0.votes[pollMsgID, default: [:]][me] = options } }
+        UIAccessibility.post(notification: .announcement, argument: sent ? "Vote sent" : "Vote not sent. Try again.")
     }
 }
 
@@ -128,7 +141,7 @@ struct PollComposerSheet: View {
                         Task {
                             let ok = await PollSender.send(question: question, options: opts, multiple: multiple, chat: chat, handle: handle)
                             UIAccessibility.post(notification: .announcement, argument: ok ? "Poll sent" : "Poll not sent")
-                            dismiss()
+                            if ok { dismiss() } else { sending = false }
                         }
                     }
                     .disabled(sending || question.isEmpty || options.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count < 2)

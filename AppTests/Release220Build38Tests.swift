@@ -45,6 +45,13 @@ final class Release220Build38Tests: XCTestCase {
         XCTAssertNil(CallNumberDirectory.resolve("5551234567"))
     }
 
+    func testShortCodeDoesNotMatchAnotherNumberWithLeadingOne() {
+        CallNumberDirectory.assign(number: "19876", handle: "shortcode-regression")
+        defer { CallNumberDirectory.unassign(number: "19876") }
+        XCTAssertNil(CallNumberDirectory.resolve("9876"))
+        XCTAssertEqual(CallNumberDirectory.resolve("19876"), "shortcode-regression")
+    }
+
     func testProjectBuildNumberIs38() {
         XCTAssertEqual(AppConfig.marketingVersion, "2.3.1")
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String

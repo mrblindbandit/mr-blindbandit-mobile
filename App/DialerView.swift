@@ -10,6 +10,8 @@ struct DialerView: View {
     @State private var status = ""
     @State private var showNotFound = false
     @State private var placing = false
+    @State private var lookingUp = false
+    @State private var lookupTask: Task<Void, Never>?
 
     private let keys: [[(label: String, letters: String)]] = [
         [("1", ""), ("2", "ABC"), ("3", "DEF")],
@@ -109,6 +111,14 @@ struct DialerView: View {
             UIAccessibility.post(notification: .announcement, argument: "Dialer. Dial tone.")
         }
         .onDisappear {
+            if lookingUp {
+                lookupTask?.cancel()
+                lookupTask = nil
+                lookingUp = false
+                placing = false
+                CallSounds.closeDialer()
+                return
+            }
             // If a call was placed, placeCall/startCall owns tones; otherwise stop idle dial.
             if !placing {
                 CallSounds.closeDialer()
@@ -188,11 +198,12 @@ struct DialerView: View {
         let normalized = CallNumberDirectory.normalize(digits)
         guard !normalized.isEmpty else { return }
         placing = true
+        lookingUp = true
         status = "Looking up…"
         CallSounds.closeDialer()
         CallSounds.callInitiated()
         UIAccessibility.post(notification: .announcement, argument: "Looking up number")
-        Task {
+        lookupTask = Task {
             let handle: String?
             if let local = CallNumberDirectory.resolve(normalized) {
                 handle = local
@@ -202,9 +213,12 @@ struct DialerView: View {
                     CallNumberDirectory.assign(number: resolved.callNumber, handle: resolved.handle)
                     handle = resolved.handle
                 } catch let error as CommunicationsError {
+                    guard !Task.isCancelled else { return }
                     if case .notFound = error {
                         handle = nil
                     } else {
+                        lookingUp = false
+                        lookupTask = nil
                         placing = false
                         CallSounds.busyOrFailed()
                         status = "Could not look up number: \(error.localizedDescription)"
@@ -212,6 +226,9 @@ struct DialerView: View {
                         return
                     }
                 } catch {
+                    guard !Task.isCancelled else { return }
+                    lookingUp = false
+                    lookupTask = nil
                     placing = false
                     CallSounds.busyOrFailed()
                     status = "Could not look up number: \(error.localizedDescription)"
@@ -219,6 +236,9 @@ struct DialerView: View {
                     return
                 }
             }
+            guard !Task.isCancelled else { return }
+            lookingUp = false
+            lookupTask = nil
             guard let handle else {
                 placing = false
                 showNotFound = true

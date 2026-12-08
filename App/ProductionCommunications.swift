@@ -1726,6 +1726,8 @@ final class ProductionCommunicationsService: ObservableObject {
             try await connect(response: response, video: video, callKey: msg)
             CallTiming.step("LiveKit connected")
             let callKey: CallKeyMessage? = await delivered ? msg : nil
+            // Key delivery can finish after hangup or after another call starts.
+            guard activeCallID == response.id, !EndedCalls.contains(response.id) else { return }
             CallTiming.step("call key delivered=\(callKey != nil)")
             if callKey == nil { markCallUnencrypted() }
             callKeyIsMine = true
@@ -1742,6 +1744,8 @@ final class ProductionCommunicationsService: ObservableObject {
             if let createdID {
                 CallKitManager.shared.reportEnded(callID: createdID, reason: .failed)
                 await BlindbanditAPI.endCall(id: createdID)
+                // The user may have started another call while the server request ran.
+                guard activeCallID == createdID else { return }
             } else {
                 CallKitManager.shared.reportEnded(callID: localID, reason: .failed)
             }

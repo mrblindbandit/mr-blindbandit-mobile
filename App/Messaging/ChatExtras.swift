@@ -4,7 +4,7 @@ import LocalAuthentication
 import CryptoKit
 import UIKit
 
-// MARK: - Notes to self (encrypted on device, mirrored to the server self-chat when that route exists)
+// MARK: - Notes to self (encrypted on device)
 
 @MainActor
 enum NotesToSelf {
@@ -13,7 +13,6 @@ enum NotesToSelf {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         LocalMessageStore.shared.mutate { $0.notes.append(.init(body: t, createdAt: Date().timeIntervalSince1970, transcript: transcript)) }
-        Task { _ = try? await SecurityAPI.gated(.envelopeFetch) { try await BlindbanditAPI.request("v1/social/messages/self", method: "POST", body: ["body": t, "kind": "note"]) } }
     }
     static func delete(_ id: String) { LocalMessageStore.shared.mutate { $0.notes.removeAll { $0.id == id } } }
 }
@@ -25,7 +24,7 @@ struct NotesToSelfView: View {
     var body: some View {
         VStack(spacing: 0) {
             List {
-                if notes.isEmpty { Text("Jot down anything: links, ideas, lists. Notes are encrypted on this iPhone.") }
+                if notes.isEmpty { Text("Jot down anything: links, ideas, lists. New notes are encrypted and stored on this iPhone.") }
                 ForEach(notes) { n in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(n.body)

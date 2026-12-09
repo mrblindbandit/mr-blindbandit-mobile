@@ -59,6 +59,12 @@ final class NotificationService: UNNotificationServiceExtension {
             content.sound = nil
         }
 
+        // Communication intents can restore a sender name and avatar even after the
+        // notification was made anonymous. Keep fully hidden messages anonymous.
+        if !isCall && PreviewPrivacyLookup.fullyHidden() {
+            contentHandler(content)
+            return
+        }
         Task {
             let final = await Self.communication(content, info: info)
             contentHandler(final)

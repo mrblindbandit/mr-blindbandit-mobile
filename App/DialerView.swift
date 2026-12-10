@@ -56,6 +56,7 @@ struct DialerView: View {
                 }
             }
             .padding(.horizontal, 28)
+            .disabled(placing || communications.activeCallID != nil || communications.isInCall)
 
             Spacer(minLength: 16)
 
@@ -87,7 +88,7 @@ struct DialerView: View {
                         .frame(width: 72, height: 72)
                 }
                 .accessibilityLabel("Delete")
-                .disabled(digits.isEmpty)
+                .disabled(digits.isEmpty || placing || communications.activeCallID != nil || communications.isInCall)
                 .opacity(digits.isEmpty ? 0.3 : 1)
                 .simultaneousGesture(LongPressGesture(minimumDuration: 0.55).onEnded { _ in
                     clearAll()
@@ -107,8 +108,12 @@ struct DialerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             status = ""
-            CallSounds.openDialerIdleTone()
-            UIAccessibility.post(notification: .announcement, argument: "Dialer. Dial tone.")
+            if communications.activeCallID == nil && !communications.isInCall {
+                CallSounds.openDialerIdleTone()
+                UIAccessibility.post(notification: .announcement, argument: "Dialer. Dial tone.")
+            } else {
+                UIAccessibility.post(notification: .announcement, argument: "Dialer. Call in progress.")
+            }
         }
         .onDisappear {
             if lookingUp {
@@ -116,11 +121,11 @@ struct DialerView: View {
                 lookupTask = nil
                 lookingUp = false
                 placing = false
-                CallSounds.closeDialer()
+                if communications.activeCallID == nil && !communications.isInCall { CallSounds.closeDialer() }
                 return
             }
             // If a call was placed, placeCall/startCall owns tones; otherwise stop idle dial.
-            if !placing {
+            if !placing && communications.activeCallID == nil && !communications.isInCall {
                 CallSounds.closeDialer()
             }
         }

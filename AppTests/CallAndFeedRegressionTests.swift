@@ -2,6 +2,22 @@ import XCTest
 @testable import Blindbandit
 
 final class CallAndFeedRegressionTests: XCTestCase {
+    func testDelayedEndBelongsOnlyToOriginalCallAttempt() {
+        var identity = CallAttemptIdentity()
+        identity.update(oldID: nil, newID: "local-1")
+        let original = identity.generation
+        XCTAssertTrue(identity.owns(original, activeID: "local-1"))
+
+        identity.update(oldID: "local-1", newID: "server-1")
+        XCTAssertTrue(identity.owns(original, activeID: "server-1"))
+        identity.update(oldID: "server-1", newID: nil)
+        XCTAssertFalse(identity.owns(original, activeID: nil))
+
+        identity.update(oldID: nil, newID: "local-2")
+        XCTAssertFalse(identity.owns(original, activeID: "local-2"))
+        XCTAssertTrue(identity.owns(identity.generation, activeID: "local-2"))
+    }
+
     func testStereoStaysWhenMediaVolumeIsActive() {
         XCTAssertEqual(CallCapturePlan.choose(mediaVolumeActive: true), .stereoMedia)
     }

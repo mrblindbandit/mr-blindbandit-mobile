@@ -1039,7 +1039,10 @@ final class ProductionCommunicationsService: ObservableObject {
     @Published private(set) var micEnabled = true
     @Published private(set) var cameraEnabled = false
     @Published private(set) var callSeconds = 0
-    @Published private(set) var activeCallID: String?
+    private var callAttemptIdentity = CallAttemptIdentity()
+    @Published private(set) var activeCallID: String? {
+        didSet { callAttemptIdentity.update(oldID: oldValue, newID: activeCallID) }
+    }
     @Published private(set) var callPeerName = ""
     @Published private(set) var localVideoTrack: VideoTrack?
     @Published private(set) var remoteVideoTrack: VideoTrack?
@@ -2655,9 +2658,13 @@ final class ProductionCommunicationsService: ObservableObject {
 
     func endCall() {
         guard let id = activeCallID else { finishCall(notifyServer: false, announcement: "Call ended."); return }
+        let generation = callAttemptIdentity.generation
         CallKitManager.shared.requestEnd(callID: id) { [weak self] ok in
             guard !ok else { return }
-            Task { @MainActor in self?.finishCall(notifyServer: true, announcement: "Call ended.") }
+            Task { @MainActor in
+                guard let self, self.callAttemptIdentity.owns(generation, activeID: self.activeCallID) else { return }
+                self.finishCall(notifyServer: true, announcement: "Call ended.")
+            }
         }
     }
 

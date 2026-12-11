@@ -74,8 +74,8 @@ enum CallNumberDirectory {
         guard !n.isEmpty else { return nil }
         if let h = map[n] { return h }
         // Soft match: ignore leading 1 for NANP-style entries.
-        if n.hasPrefix("1"), n.count == 11, let h = map[String(n.dropFirst())] { return h }
-        if let h = map["1" + n] { return h }
+        if n.hasPrefix("1"), n.count == 11, n.allSatisfy(\.isNumber), let h = map[String(n.dropFirst())] { return h }
+        if n.count == 10, n.allSatisfy(\.isNumber), let h = map["1" + n] { return h }
         return nil
     }
 

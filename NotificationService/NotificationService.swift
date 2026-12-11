@@ -31,6 +31,7 @@ final class NotificationService: UNNotificationServiceExtension {
         } else if hidePreviews {
             // Global hidden, or per-chat hide: never surface decrypted body.
             content.body = "Message"
+            content.subtitle = ""
             if PreviewPrivacyLookup.fullyHidden() {
                 content.title = "Blindbandit"
             } else if content.title.isEmpty {
@@ -38,6 +39,7 @@ final class NotificationService: UNNotificationServiceExtension {
             }
         } else if nameOnly {
             content.body = "Message"
+            content.subtitle = ""
             if content.title.isEmpty {
                 content.title = PushDecryptor.senderName(info) ?? content.title
             }
@@ -59,6 +61,12 @@ final class NotificationService: UNNotificationServiceExtension {
             content.sound = nil
         }
 
+        // Communication intents can restore a sender name and avatar even after the
+        // notification was made anonymous. Keep fully hidden messages anonymous.
+        if !isCall && PreviewPrivacyLookup.fullyHidden() {
+            contentHandler(content)
+            return
+        }
         Task {
             let final = await Self.communication(content, info: info)
             contentHandler(final)

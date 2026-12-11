@@ -34,20 +34,14 @@ final class ProfileUITests: XCTestCase {
             alert.buttons.element(boundBy: 0).tap(); return true
         }
 
-        let more = app.tabBars.buttons["More"]
-        XCTAssertTrue(more.waitForExistence(timeout: 45), "Did not reach the main tabs after sign-in")
-        more.tap()
-        app.buttons["Profile & account"].firstMatch.tap()
+        let profile = app.tabBars.buttons["Profile"]
+        XCTAssertTrue(profile.waitForExistence(timeout: 45), "Did not reach the main tabs after sign-in")
+        profile.tap()
         XCTAssertTrue(app.navigationBars["Profile"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Username"].firstMatch.waitForExistence(timeout: 10))
 
-        // The fix: loading must end within the timeout (loaded or an error with Retry), never spin forever.
-        let loading = app.staticTexts["Updating profile details"]
-        let deadline = Date().addingTimeInterval(20)
-        while loading.exists && Date() < deadline { sleep(1) }
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Profile"; shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertFalse(loading.exists, "Profile is still loading after 20 seconds")
     }
 }

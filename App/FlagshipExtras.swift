@@ -428,9 +428,13 @@ struct AIQuickActionsSheet: View {
 struct ProfileShareBlockBar: View {
     let handle: String
     let displayName: String
+    @EnvironmentObject private var communications: ProductionCommunicationsService
     @State private var showReport = false
     @State private var note = ""
     @State private var blocked = false
+    @State private var blocking = false
+    @State private var actionError = ""
+    @State private var showActionError = false
 
     var body: some View {
         HStack {
@@ -438,14 +442,23 @@ struct ProfileShareBlockBar: View {
                 Label("Share profile", systemImage: "square.and.arrow.up")
             }
             Button(role: .destructive) {
-                blocked = true
-                ProfileBlockStore.block(handle)
-                AppHaptics.warning()
-                UIAccessibility.post(notification: .announcement, argument: "Blocked @\(handle)")
+                blocking = true
+                Task {
+                    let success = await communications.block(handle: handle)
+                    blocking = false
+                    if success {
+                        blocked = true
+                        UIAccessibility.post(notification: .announcement, argument: "Blocked @\(handle)")
+                    } else {
+                        actionError = "Could not block @\(handle): \(communications.statusMessage)"
+                        showActionError = true
+                        UIAccessibility.post(notification: .announcement, argument: actionError)
+                    }
+                }
             } label: {
                 Label(blocked ? "Blocked" : "Block", systemImage: "hand.raised")
             }
-            .disabled(blocked)
+            .disabled(blocked || blocking)
             Button { showReport = true } label: {
                 Label("Report", systemImage: "flag")
             }
@@ -455,12 +468,27 @@ struct ProfileShareBlockBar: View {
             TextField("What’s wrong?", text: $note)
             Button("Submit") {
                 Task {
-                    try? await BitesAPI.report(targetType: "user", targetID: handle, reason: "user_report", details: note)
-                    UIAccessibility.post(notification: .announcement, argument: "Report sent")
-                    note = ""
+                    do {
+                        try await BitesAPI.report(targetType: "user", targetID: handle, reason: "user_report", details: note)
+                        UIAccessibility.post(notification: .announcement, argument: "Report sent")
+                        note = ""
+                    } catch {
+                        actionError = "Report not sent: \(error.localizedDescription)"
+                        showActionError = true
+                        UIAccessibility.post(notification: .announcement, argument: actionError)
+                    }
                 }
             }
             Button("Cancel", role: .cancel) {}
+        }
+        .alert("Unable to complete action", isPresented: $showActionError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(actionError)
+        }
+        .task {
+            await communications.refreshBlocked()
+            blocked = communications.blockedProfiles.contains { $0.handle.lowercased() == handle.lowercased() }
         }
     }
 }

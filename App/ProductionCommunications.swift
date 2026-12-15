@@ -2583,6 +2583,11 @@ final class ProductionCommunicationsService: ObservableObject {
     }
 
     func toggleHand() {
+        guard room != nil else {
+            statusMessage = "Hand raising is unavailable in this call."
+            UIAccessibility.post(notification: .announcement, argument: statusMessage)
+            return
+        }
         handRaised.toggle()
         send(CallDataMessage(type: "hand", raised: handRaised))
         UIAccessibility.post(notification: .announcement, argument: handRaised ? "Hand raised" : "Hand lowered")
@@ -2592,6 +2597,11 @@ final class ProductionCommunicationsService: ObservableObject {
     func sendCallChat(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        guard room != nil else {
+            statusMessage = "In-call chat is unavailable in this call. Your message was not sent."
+            UIAccessibility.post(notification: .announcement, argument: statusMessage)
+            return
+        }
         let id = UUID().uuidString
         callChat.append(InCallChatMessage(id: id, sender: "You", text: trimmed, mine: true, date: Date()))
         send(CallDataMessage(type: "chat", id: id, text: trimmed))

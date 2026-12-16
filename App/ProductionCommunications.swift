@@ -2594,17 +2594,18 @@ final class ProductionCommunicationsService: ObservableObject {
         refreshParticipants()
     }
 
-    func sendCallChat(_ text: String) {
+    func sendCallChat(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
         guard room != nil else {
             statusMessage = "In-call chat is unavailable in this call. Your message was not sent."
             UIAccessibility.post(notification: .announcement, argument: statusMessage)
-            return
+            return false
         }
         let id = UUID().uuidString
         callChat.append(InCallChatMessage(id: id, sender: "You", text: trimmed, mine: true, date: Date()))
         send(CallDataMessage(type: "chat", id: id, text: trimmed))
+        return true
     }
 
     private func send(_ message: CallDataMessage) {

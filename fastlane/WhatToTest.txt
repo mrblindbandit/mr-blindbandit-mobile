@@ -1,7 +1,13 @@
-Version 2.3.4 (52)
+Version 2.3.6 (55) — iOS release candidate
 
-- Play voice messages sent by current and older app versions, including legacy clear M4A attachments.
-- Confirm voice messages no longer fail with missingKey when the file is playable without encryption metadata.
-- Confirm incoming encrypted messages never display raw JSON, attachment keys, call-frame keys, or nonces.
-- Start and answer voice/video calls; call-key control traffic must not create a visible notification.
-- Confirm actual incoming calls still show a human-readable caller message and open the call screen.
+- With VoiceOver enabled, place, cancel, answer, and end voice and video calls; start another call immediately and confirm a delayed callback cannot end the new call.
+- Confirm dialer sounds stop appropriately and short/special codes resolve correctly.
+- In LiveKit and Agora calls, check in-call chat and hand raise; if unavailable, confirm the warning is announced and the unsent chat draft is retained. Verify actual delivery separately.
+- Send encrypted polls and voice messages from two accounts; confirm no plaintext fallback, duplicate messages, dead playback controls, or lost attachments.
+- Set notification previews to fully hidden; check that sender names, subtitles, and encrypted payloads are not exposed.
+- Block an account from its profile; verify server state from another device. Check errors for failed reports or deletes.
+- Create a private note and verify it stays local. Existing server copies are not deleted.
+- Scroll the feed through multiple pages; verify private and blocked content is excluded, and profile navigation remains accessible.
+- Record real-device call setup latency and check audio on speaker, earpiece, and Bluetooth. Do not assert measured latency improvements before testing.
+
+Release notes and test plan prepared; distribution and review pending verification.

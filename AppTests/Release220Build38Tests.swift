@@ -59,12 +59,12 @@ final class Release220Build38Tests: XCTestCase {
         XCTAssertEqual(CallNumberDirectory.resolve("*234567890"), "special-code-regression")
     }
 
-    func testProjectBuildNumberIs38() {
-        XCTAssertEqual(AppConfig.marketingVersion, "2.3.1")
+    func testVersionMetadataMatchesAppBundle() {
+        let marketingVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        XCTAssertNotNil(marketingVersion)
+        XCTAssertEqual(Optional(AppConfig.marketingVersion), marketingVersion)
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        if let build, !build.isEmpty, build == "38" {
-            XCTAssertEqual(build, "38")
-        }
+        XCTAssertNotNil(build.flatMap(Int.init))
     }
 
     // MARK: - Messages timeout soft-recover (build 38)

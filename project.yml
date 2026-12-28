@@ -7,8 +7,8 @@ options:
 settings:
   base:
     # Single source of truth for every target (app + all extensions + watch). Bump here only.
-    MARKETING_VERSION: '2.3.5'
-    CURRENT_PROJECT_VERSION: '54'
+    MARKETING_VERSION: '2.3.6'
+    CURRENT_PROJECT_VERSION: '55'
     SWIFT_VERSION: '5.0'
     CODE_SIGNING_ALLOWED: NO
     TARGETED_DEVICE_FAMILY: '1'

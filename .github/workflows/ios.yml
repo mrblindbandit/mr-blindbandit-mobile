@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build-and-test:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -105,7 +105,7 @@ jobs:
   archive:
     # Signed archive + export for App Store Connect. Runs only when signing secrets exist.
     needs: build-and-test
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 45
     env:
       HAS_SIGNING: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' && secrets.APPLE_TEAM_ID != '' }}

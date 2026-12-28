@@ -80,7 +80,9 @@ enum BitesAPI {
         }
         let data = try await requestSocial(path)
         if offset == 0 { BitesCache.save(data, key: cacheKey) }
-        return try BlindbanditAPI.decode(SocialFeedPage.self, from: data).items.filter(BiteFeedPolicy.include)
+        // Keep the raw page count for offset pagination. The feed model applies
+        // visibility filtering when merging the page for display.
+        return try BlindbanditAPI.decode(SocialFeedPage.self, from: data).items
     }
 
     static func cachedNewsfeed() -> [BiteItem] {

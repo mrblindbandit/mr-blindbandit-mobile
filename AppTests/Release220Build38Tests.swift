@@ -45,12 +45,26 @@ final class Release220Build38Tests: XCTestCase {
         XCTAssertNil(CallNumberDirectory.resolve("5551234567"))
     }
 
-    func testProjectBuildNumberIs38() {
-        XCTAssertEqual(AppConfig.marketingVersion, "2.3.1")
+    func testShortCodeDoesNotMatchAnotherNumberWithLeadingOne() {
+        CallNumberDirectory.assign(number: "19876", handle: "shortcode-regression")
+        defer { CallNumberDirectory.unassign(number: "19876") }
+        XCTAssertNil(CallNumberDirectory.resolve("9876"))
+        XCTAssertEqual(CallNumberDirectory.resolve("19876"), "shortcode-regression")
+    }
+
+    func testSpecialCodeDoesNotMatchByRemovingLeadingOne() {
+        CallNumberDirectory.assign(number: "*234567890", handle: "special-code-regression")
+        defer { CallNumberDirectory.unassign(number: "*234567890") }
+        XCTAssertNil(CallNumberDirectory.resolve("1*234567890"))
+        XCTAssertEqual(CallNumberDirectory.resolve("*234567890"), "special-code-regression")
+    }
+
+    func testVersionMetadataMatchesAppBundle() {
+        let marketingVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        XCTAssertNotNil(marketingVersion)
+        XCTAssertEqual(Optional(AppConfig.marketingVersion), marketingVersion)
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        if let build, !build.isEmpty, build == "38" {
-            XCTAssertEqual(build, "38")
-        }
+        XCTAssertNotNil(build.flatMap(Int.init))
     }
 
     // MARK: - Messages timeout soft-recover (build 38)

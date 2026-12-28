@@ -23,12 +23,14 @@ final class BitesFeedModel: ObservableObject {
     @Published var reachedEnd = false
     private var didLoadOnce = false
     private let pageSize = 20
+    private var feedOffset = 0
+    private var feedGeneration = 0
 
     func bootstrap() async {
         if !didLoadOnce {
             let cached = BitesAPI.cachedNewsfeed()
             if !cached.isEmpty {
-                items = cached
+                items = merge(videos: [], feed: cached, into: [])
                 didLoadOnce = true
             }
             composerDraft = UserDefaults.standard.string(forKey: SettingsKey.bitesComposerDraft) ?? ""
@@ -37,12 +39,16 @@ final class BitesFeedModel: ObservableObject {
     }
 
     func reload(forceSpinner: Bool = false) async {
+        guard !refreshing else { return }
+        refreshing = true
+        feedGeneration += 1
         if forceSpinner { loading = true }
         defer { loading = false; refreshing = false }
         do {
             let feed = try await BitesAPI.newsfeed(limit: pageSize, offset: 0, useCache: false)
             let videos = (try? await BitesAPI.videoBites(limit: pageSize, offset: 0)) ?? []
             items = merge(videos: videos, feed: feed, into: [])
+            feedOffset = feed.count
             reachedEnd = feed.count < pageSize
             error = ""
             offlineHint = false
@@ -67,8 +73,10 @@ final class BitesFeedModel: ObservableObject {
             else { try await BitesAPI.like(postID: item.id) }
             UIAccessibility.post(notification: .announcement, argument: was ? "Unliked" : "Liked")
         } catch {
-            items[idx].liked_by_me = was
-            items[idx].likes = max(0, items[idx].likes + (was ? 1 : -1))
+            if let current = items.firstIndex(where: { $0.id == item.id }) {
+                items[current].liked_by_me = was
+                items[current].likes = max(0, items[current].likes + (was ? 1 : -1))
+            }
             UIAccessibility.post(notification: .announcement, argument: error.localizedDescription)
         }
     }
@@ -76,6 +84,7 @@ final class BitesFeedModel: ObservableObject {
     func setReaction(_ item: BiteItem, reaction: String) async {
         guard let idx = items.firstIndex(where: { $0.id == item.id }) else { return }
         let prev = items[idx].my_reaction
+        let wasLiked = items[idx].liked_by_me
         items[idx].my_reaction = reaction
         if !items[idx].liked_by_me {
             items[idx].liked_by_me = true
@@ -86,7 +95,13 @@ final class BitesFeedModel: ObservableObject {
             try await BitesAPI.react(postID: item.id, reaction: reaction)
             UIAccessibility.post(notification: .announcement, argument: "Reacted \(reaction)")
         } catch {
-            items[idx].my_reaction = prev
+            if let current = items.firstIndex(where: { $0.id == item.id }) {
+                items[current].my_reaction = prev
+                if !wasLiked {
+                    items[current].liked_by_me = false
+                    items[current].likes = max(0, items[current].likes - 1)
+                }
+            }
             UIAccessibility.post(notification: .announcement, argument: error.localizedDescription)
         }
     }
@@ -106,14 +121,18 @@ final class BitesFeedModel: ObservableObject {
     }
 
     func loadMore() async {
-        guard !loadingMore, !reachedEnd, !loading else { return }
+        guard !loadingMore, !reachedEnd, !loading, !refreshing else { return }
         loadingMore = true
         defer { loadingMore = false }
+        let generation = feedGeneration
         do {
-            let feed = try await BitesAPI.newsfeed(limit: pageSize, offset: items.count, useCache: false)
+            let feed = try await BitesAPI.newsfeed(limit: pageSize, offset: feedOffset, useCache: false)
+            guard generation == feedGeneration else { return }
+            feedOffset += feed.count
             items = merge(videos: [], feed: feed, into: items)
             if feed.count < pageSize { reachedEnd = true }
         } catch {
+            guard generation == feedGeneration else { return }
             offlineHint = true
         }
     }
@@ -523,6 +542,8 @@ private struct BiteRowChrome: ViewModifier {
     @Binding var openProfile: Bool
     var onReact: (String) -> Void
     @EnvironmentObject private var communications: ProductionCommunicationsService
+    @State private var actionError = ""
+    @State private var showActionError = false
 
     func body(content: Content) -> some View {
         content
@@ -559,14 +580,25 @@ private struct BiteRowChrome: ViewModifier {
                 TextField("What is wrong?", text: $reportNote)
                 Button("Submit") {
                     Task {
-                        try? await BitesAPI.report(targetType: "post", targetID: item.id, reason: "user_report", details: reportNote)
-                        UIAccessibility.post(notification: .announcement, argument: "Report sent")
-                        reportNote = ""
+                        do {
+                            try await BitesAPI.report(targetType: "post", targetID: item.id, reason: "user_report", details: reportNote)
+                            UIAccessibility.post(notification: .announcement, argument: "Report sent")
+                            reportNote = ""
+                        } catch {
+                            actionError = "Report not sent: \(error.localizedDescription)"
+                            showActionError = true
+                            UIAccessibility.post(notification: .announcement, argument: actionError)
+                        }
                     }
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("Reports go to Blindbandit moderators.")
+            }
+            .alert("Unable to complete action", isPresented: $showActionError) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(actionError)
             }
     }
 
@@ -588,9 +620,15 @@ private struct BiteRowChrome: ViewModifier {
         if item.author.handle.lowercased() == communications.myHandle.lowercased() {
             Button(role: .destructive) {
                 Task {
-                    try? await BitesAPI.deletePost(id: item.id)
-                    onDeleted()
-                    UIAccessibility.post(notification: .announcement, argument: "Bite deleted")
+                    do {
+                        try await BitesAPI.deletePost(id: item.id)
+                        onDeleted()
+                        UIAccessibility.post(notification: .announcement, argument: "Bite deleted")
+                    } catch {
+                        actionError = "Bite not deleted: \(error.localizedDescription)"
+                        showActionError = true
+                        UIAccessibility.post(notification: .announcement, argument: actionError)
+                    }
                 }
             } label: {
                 Label("Delete", systemImage: "trash")

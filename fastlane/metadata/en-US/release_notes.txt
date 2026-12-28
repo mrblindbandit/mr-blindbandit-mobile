@@ -1,0 +1,1 @@
+Improved voice and video call feedback, dialer behavior, and call cancellation. Improved message privacy, profile blocking, and feed loading. New private notes stay on your device. Added clearer VoiceOver feedback when in-call features are unavailable and preserved unsent in-call chat drafts.

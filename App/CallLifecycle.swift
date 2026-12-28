@@ -1,6 +1,19 @@
 import Foundation
 import os
 
+/// Identifies a call attempt across the temporary-to-server ID transition.
+struct CallAttemptIdentity {
+    private(set) var generation = UUID()
+
+    mutating func update(oldID: String?, newID: String?) {
+        if oldID == nil && newID != nil { generation = UUID() }
+    }
+
+    func owns(_ captured: UUID, activeID: String?) -> Bool {
+        activeID != nil && generation == captured
+    }
+}
+
 /// 2.0.6: calls this device has ended (hung up, declined, remote-ended). Any later invite / VoIP push
 /// for one of these IDs is reported to CallKit and ended immediately so a finished call never rings again.
 enum EndedCalls {

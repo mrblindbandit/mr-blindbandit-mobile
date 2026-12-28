@@ -117,7 +117,13 @@ final class CallKitManager: NSObject {
         controller.request(CXTransaction(action: action)) { [weak self] error in
             Task { @MainActor in
                 guard let self else { return }
-                guard error == nil else { self.uuids[callID] = nil; self.outgoing.remove(callID); return }
+                guard error == nil else {
+                    if let currentID = self.callID(for: id) {
+                        self.uuids[currentID] = nil
+                        self.outgoing.remove(currentID)
+                    }
+                    return
+                }
                 self.registered.insert(id)
                 let update = CXCallUpdate()
                 update.remoteHandle = cxHandle

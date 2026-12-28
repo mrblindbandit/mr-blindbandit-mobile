@@ -532,7 +532,7 @@ struct InCallChatSheet: View {
                 .overlay { if communications.callChat.isEmpty { Text("No messages in this call yet.").foregroundStyle(.secondary) } }
                 HStack {
                     TextField("Message everyone in the call", text: $draft).textFieldStyle(.roundedBorder)
-                    Button("Send") { communications.sendCallChat(draft); draft = "" }
+                    Button("Send") { if communications.sendCallChat(draft) { draft = "" } }
                         .disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 .padding()

@@ -45,14 +45,11 @@ final class Release220Build37Tests: XCTestCase {
         XCTAssertNotNil(url, "ringback_us_dialtone.caf must ship in the app bundle")
     }
 
-    func testProjectBuildNumberIs37() {
-        // Info.plist CFBundleVersion comes from CURRENT_PROJECT_VERSION via xcodegen.
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-        // When running unit tests the host may inject its own; prefer AppConfig marketing + file check via source of truth in WhatToTest.
-        XCTAssertEqual(AppConfig.marketingVersion, "2.3.1")
-        if let build, !build.isEmpty {
-            // Accept 37 when the generated Info.plist is wired; otherwise skip soft.
-            if build == "37" { XCTAssertEqual(build, "37") }
-        }
+    func testProjectReleaseMetadata() throws {
+        // XcodeGen fills the host app's Info.plist from the project's release settings.
+        let version = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        let build = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+        XCTAssertEqual(AppConfig.marketingVersion, version)
+        XCTAssertGreaterThan(try XCTUnwrap(Int(build), "Build number must be a positive integer"), 0)
     }
 }

@@ -10,6 +10,8 @@ struct DialerView: View {
     @State private var status = ""
     @State private var showNotFound = false
     @State private var placing = false
+    @State private var lookingUp = false
+    @State private var lookupTask: Task<Void, Never>?
 
     private let keys: [[(label: String, letters: String)]] = [
         [("1", ""), ("2", "ABC"), ("3", "DEF")],
@@ -54,6 +56,7 @@ struct DialerView: View {
                 }
             }
             .padding(.horizontal, 28)
+            .disabled(placing || communications.activeCallID != nil || communications.isInCall)
 
             Spacer(minLength: 16)
 
@@ -85,7 +88,7 @@ struct DialerView: View {
                         .frame(width: 72, height: 72)
                 }
                 .accessibilityLabel("Delete")
-                .disabled(digits.isEmpty)
+                .disabled(digits.isEmpty || placing || communications.activeCallID != nil || communications.isInCall)
                 .opacity(digits.isEmpty ? 0.3 : 1)
                 .simultaneousGesture(LongPressGesture(minimumDuration: 0.55).onEnded { _ in
                     clearAll()
@@ -105,12 +108,24 @@ struct DialerView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             status = ""
-            CallSounds.openDialerIdleTone()
-            UIAccessibility.post(notification: .announcement, argument: "Dialer. Dial tone.")
+            if communications.activeCallID == nil && !communications.isInCall {
+                CallSounds.openDialerIdleTone()
+                UIAccessibility.post(notification: .announcement, argument: "Dialer. Dial tone.")
+            } else {
+                UIAccessibility.post(notification: .announcement, argument: "Dialer. Call in progress.")
+            }
         }
         .onDisappear {
+            if lookingUp {
+                lookupTask?.cancel()
+                lookupTask = nil
+                lookingUp = false
+                placing = false
+                if communications.activeCallID == nil && !communications.isInCall { CallSounds.closeDialer() }
+                return
+            }
             // If a call was placed, placeCall/startCall owns tones; otherwise stop idle dial.
-            if !placing {
+            if !placing && communications.activeCallID == nil && !communications.isInCall {
                 CallSounds.closeDialer()
             }
         }
@@ -180,21 +195,55 @@ struct DialerView: View {
     }
 
     private func placeCall() {
+        guard !communications.isInCall, communications.activeCallID == nil else {
+            status = "You're already in a call."
+            UIAccessibility.post(notification: .announcement, argument: status)
+            return
+        }
         let normalized = CallNumberDirectory.normalize(digits)
         guard !normalized.isEmpty else { return }
         placing = true
+        lookingUp = true
         status = "Looking up…"
         CallSounds.closeDialer()
-        Task {
+        CallSounds.callInitiated()
+        UIAccessibility.post(notification: .announcement, argument: "Looking up number")
+        lookupTask = Task {
             let handle: String?
             if let local = CallNumberDirectory.resolve(normalized) {
                 handle = local
-            } else if let resolved = try? await BlindbanditAPI.resolveCallNumber(normalized) {
-                CallNumberDirectory.assign(number: resolved.callNumber, handle: resolved.handle)
-                handle = resolved.handle
             } else {
-                handle = nil
+                do {
+                    let resolved = try await BlindbanditAPI.resolveCallNumber(normalized)
+                    CallNumberDirectory.assign(number: resolved.callNumber, handle: resolved.handle)
+                    handle = resolved.handle
+                } catch let error as CommunicationsError {
+                    guard !Task.isCancelled else { return }
+                    if case .notFound = error {
+                        handle = nil
+                    } else {
+                        lookingUp = false
+                        lookupTask = nil
+                        placing = false
+                        CallSounds.busyOrFailed()
+                        status = "Could not look up number: \(error.localizedDescription)"
+                        UIAccessibility.post(notification: .announcement, argument: status)
+                        return
+                    }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    lookingUp = false
+                    lookupTask = nil
+                    placing = false
+                    CallSounds.busyOrFailed()
+                    status = "Could not look up number: \(error.localizedDescription)"
+                    UIAccessibility.post(notification: .announcement, argument: status)
+                    return
+                }
             }
+            guard !Task.isCancelled else { return }
+            lookingUp = false
+            lookupTask = nil
             guard let handle else {
                 placing = false
                 showNotFound = true

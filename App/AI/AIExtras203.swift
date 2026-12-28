@@ -402,7 +402,10 @@ enum CallWarmup {
                 URLSession.shared.dataTask(with: api).resume()
             }
         }
-        Task { @MainActor in _ = BlindbanditAPI.installationID }
+        Task { @MainActor in
+            _ = BlindbanditAPI.installationID
+            _ = await BlindbanditAPI.callCreateProviderField()
+        }
     }
 }
 

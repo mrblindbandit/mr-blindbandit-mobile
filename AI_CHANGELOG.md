@@ -1,3 +1,11 @@
+## 2026-12-28 — iOS 2.3.6 (55) release candidate, PR #103
+
+- Prepared the next iOS patch version for the December call, messaging, privacy, blocking and feed work; Android version unchanged.
+- Read the public App Store listing: 2.3.5 (November 10) was the latest listed release at the time of checking.
+- Updated public changelog, version metadata, AppConfig version consistency test, and TestFlight What to Test notes. The app reads its marketing version from the generated bundle.
+- Prior head 6a1b5f6 passed Android CI but had cancelled iOS build jobs; latest iOS CI, signed upload, real-device validation, TestFlight availability and App Store approval remain unverified. Do not merge or publish before appropriate checks.
+- LiveKit data publication errors and Agora in-call data support remain follow-ups; no claim of measured call latency improvements.
+
 ## 2026-11-09 — iOS 2.3.2 (50) and Android 2.3.2 (24): voice attachment repair
 
 - Voice playback now fetches the blob before requiring attachment crypto metadata. Legacy clear-m4a notes play; encrypted blobs still require a valid 32-byte key and 12-byte nonce.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.3.6 (55 iOS) — release candidate, 2026-12-28
+
+- Improve outgoing call feedback, cancellation, and dialer behavior; guard against stale CallKit end requests affecting subsequent calls.
+- Connect profile blocking to the server and surface failed report/delete actions.
+- Keep encrypted poll and voice sends from falling back unsafely or duplicating messages.
+- Keep new private notes local; existing server copies are not removed.
+- Hide sender names and subtitles when notification previews are fully hidden.
+- Improve feed filtering, pagination, and profile-navigation tests.
+- Announce unavailable in-call features and preserve unsent chat drafts when there is no supported chat room.
+
+Status: candidate only; CI, real-device checks, TestFlight processing, and App Store review/publication are not yet verified. Android version unchanged.
+
 ## 2.3.5 (54 iOS / 27 Android) — 2026-11-10
 
 - Fixed transcript-fallback voice messages losing the local attachment identity and showing `No attachment id or URL [noURL]`.

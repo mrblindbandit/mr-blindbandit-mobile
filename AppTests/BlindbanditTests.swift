@@ -37,8 +37,10 @@ final class BlindbanditTests: XCTestCase {
         XCTAssertFalse(preferences.reduceAppMotion)
     }
 
-    func testAppConfigMarketingVersion() {
-        XCTAssertEqual(AppConfig.marketingVersion, "2.3.1")
+    func testAppConfigMarketingVersion() throws {
+        let bundled = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+        XCTAssertEqual(AppConfig.marketingVersion, bundled, "AppConfig must match the generated app bundle")
+        XCTAssertNotNil(bundled.range(of: #"^\d+\.\d+\.\d+$"#, options: .regularExpression), "Expected a three-component release version")
     }
 
     func testLiveKitDefaultRoom() {

@@ -161,7 +161,7 @@ enum CloudAI {
 
     struct Quota {
         var replies: Int?; var images: Int?; var minutes: Int?; var translations: Int?; var resets: String?
-        var configured: Bool?; var geminiConfigured: Bool?; var workersConfigured: Bool?
+        var configured: Bool?; var geminiConfigured: Bool?; var workersConfigured: Bool?; var searchConfigured: Bool?
     }
 
     // GET /v1/ai/quota -> {replies_left,..., gemini_configured, configured}
@@ -172,7 +172,7 @@ enum CloudAI {
         return Quota(replies: n("replies_left"), images: n("images_left"), minutes: n("transcribe_minutes_left"),
                      translations: n("translations_left"), resets: o["resets_at"] as? String,
                      configured: b("configured"), geminiConfigured: b("gemini_configured"),
-                     workersConfigured: b("workers_ai_configured"))
+                     workersConfigured: b("workers_ai_configured"), searchConfigured: b("search_configured"))
     }
 
     /// Hard questions get escalated automatically when the on-device model declines or fails.
@@ -201,13 +201,14 @@ struct CloudAISection: View {
     @State private var enabled = CloudAI.enabled
     @State private var refresh = 0
     @State private var quota: CloudAI.Quota?
+    @State private var quotaChecked = false
     var body: some View {
         Section {
             Toggle("Cloud AI (uses server)", isOn: $enabled)
                 .onChange(of: enabled) { _, v in
                     CloudAI.enabled = v
                     if v { CloudAI.fallbackAllowed = true }
-                    Task { quota = await CloudAI.quota() }
+                    Task { quota = await CloudAI.quota(); quotaChecked = true }
                 }
             if enabled {
                 ForEach(CloudAI.Feature.allCases) { f in
@@ -216,7 +217,7 @@ struct CloudAISection: View {
                 if let q = quota {
                     Text(quotaText(q)).accessibilityLabel("Cloud AI left today: " + quotaText(q))
                 } else {
-                    Text("Checking what's left today…").foregroundStyle(.secondary)
+                    Text(quotaChecked ? "Cloud AI status unavailable. Check your connection and try again." : "Checking what's left today…").foregroundStyle(.secondary)
                 }
                 if let last = UserDefaults.standard.string(forKey: "ai.cloud.lastProvider"), !last.isEmpty {
                     Text("Last reply provider: \(last)").font(.caption).foregroundStyle(.secondary)
@@ -226,13 +227,15 @@ struct CloudAISection: View {
         } header: { Text("Cloud AI").accessibilityAddTraits(.isHeader) } footer: {
             Text("On by default for signed-in use. When on, only what you ask a cloud feature to handle is sent to api.mrblindbandit.net (Gemini when configured, Workers AI fallback). Encrypted chats are never sent unless you pick a cloud action on them. When the daily allowance runs out, the on-device AI takes over. Turn this off anytime.")
         }
-        .task { if enabled { quota = await CloudAI.quota() } }
+        .task { if enabled { quota = await CloudAI.quota(); quotaChecked = true } }
     }
     private func quotaText(_ q: CloudAI.Quota) -> String {
         var parts: [String] = []
         if q.geminiConfigured == true { parts.append("Gemini ready") }
         else if q.configured == true { parts.append("Cloud AI ready") }
         else if q.configured == false { parts.append("Cloud AI not configured on server") }
+        if q.searchConfigured == false { parts.append("Web search unavailable") }
+        else if q.searchConfigured == true { parts.append("Web search ready") }
         if let r = q.replies { parts.append("\(r) replies left today") }
         if let i = q.images { parts.append("\(i) images left today") }
         if let m = q.minutes { parts.append("\(m) transcription minutes") }

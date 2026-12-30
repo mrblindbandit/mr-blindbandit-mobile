@@ -21,8 +21,16 @@ enum Keychain {
 
     @discardableResult
     static func set(_ data: Data, account: String, synced: Bool = false) -> Bool {
-        delete(account)
         let groups: [String?] = sharedGroup == nil ? [nil] : [sharedGroup, nil]
+        // Update an existing item in place. Never delete the old key before a write succeeds.
+        for group in groups {
+            for sync in [true, false] {
+                let query = base(account, synced: sync, group: group)
+                let result = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+                if result == errSecSuccess { return true }
+                if result != errSecItemNotFound && result != errSecMissingEntitlement { return false }
+            }
+        }
         let syncs: [Bool] = synced ? [true, false] : [false]
         for group in groups {
             for sync in syncs {

@@ -464,6 +464,14 @@ extension CallKitManager: CXProviderDelegate {
 
     nonisolated func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
         try? AudioManager.shared.setEngineAvailability(.none)
+        Task { @MainActor [weak self] in
+            // A newer call may already be starting when CallKit releases an older call.
+            guard let self, self.service?.activeCallID == nil, self.service?.isInCall != true,
+                  self.service?.incomingCall == nil else { return }
+            // Return this app to ordinary media routing after voice-chat mode. iOS keeps
+            // the user's Bluetooth / headphone selection; do not force a speaker override.
+            try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+        }
     }
 }
 

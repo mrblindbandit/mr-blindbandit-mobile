@@ -146,7 +146,7 @@ final class AIChatStore: ObservableObject {
         if webContext.isEmpty {
             promptForModel = question
         } else {
-            promptForModel = "Live web results (cite links, do not invent):\n" + webContext + "\n\nUser question: " + question
+            promptForModel = "Web search status or results (cite provided links, do not invent current facts; if search failed or returned no results, say current information could not be verified):\n" + webContext + "\n\nUser question: " + question
         }
 
         let reply = Line(fromAI: true, text: "")
@@ -158,7 +158,7 @@ final class AIChatStore: ObservableObject {
 
         if useCloudPrimary {
             let history = lines.dropLast(2).suffix(10).map { ($0.fromAI ? "AI: " : "") + $0.text }
-            let r = await CloudAI.chat(question, history: history, persona: AIPersona.forPrivate.prompt())
+            let r = await CloudAI.chat(promptForModel, history: history, persona: AIPersona.forPrivate.prompt())
             if case .ok(let text) = r { final = text; lastSpoken = 0; update(reply.id, text: final) }
             else if forceCloud, !CloudAI.isOn(.chat) {
                 final = CloudAI.disabledHint
@@ -205,7 +205,7 @@ final class AIChatStore: ObservableObject {
         // Escalate to Cloud when on-device was preferred but failed / looks thin, unless Cloud is off.
         if !useCloudPrimary, CloudAI.isOn(.chat), (CloudAI.shouldEscalate(final) || forceCloud || final.isEmpty) {
             let history = lines.dropLast(2).suffix(10).map { ($0.fromAI ? "AI: " : "") + $0.text }
-            let r = await CloudAI.chat(question, history: history, persona: AIPersona.forPrivate.prompt())
+            let r = await CloudAI.chat(promptForModel, history: history, persona: AIPersona.forPrivate.prompt())
             if case .ok(let text) = r { final = text; lastSpoken = 0 }
             else if let n = CloudAI.note(r), forceCloud || final.isEmpty {
                 final = n + (final.isEmpty ? "" : " " + final)

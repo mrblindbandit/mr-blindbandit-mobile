@@ -10,6 +10,10 @@ struct MessageKeyLookupError: LocalizedError {
     var errorDescription: String? { "Waiting for secure connection. Please try again." }
 }
 
+private struct EncryptionStorageError: LocalizedError {
+    var errorDescription: String? { "Encryption keys could not be saved. Unlock your device and try again." }
+}
+
 /// Coordinates keys, encryption and the plaintext cache. Every server call is gated: when the key routes are
 /// missing, messages keep going out the old plaintext way and old plaintext chats keep working.
 @MainActor
@@ -42,7 +46,12 @@ final class E2EEService: ObservableObject {
         myHandle = handle.lowercased()
         SharedKeychainMigration.run()
         UserDefaults(suiteName: "group.net.mrblindbandit.app")?.set(myHandle, forKey: "myHandle")
-        guard let id = IdentityStore.shared.identity(handle: handle) else { return }
+        guard let id = IdentityStore.shared.identity(handle: handle) else {
+            ready = false
+            lastStatus = "Encryption setup is unavailable. Unlock your device and try again."
+            scheduleRetry(handle: handle)
+            return
+        }
         identity = id
         // 2.0.6: earlier builds could cache "keys route missing" after the schema rejection; clear it once.
         if !UserDefaults.standard.bool(forKey: "e2ee.keysRecheck.206") {
@@ -97,7 +106,7 @@ final class E2EEService: ObservableObject {
     }
 
     private func registerIfNeeded(_ id: E2EELocalIdentity) async throws {
-        guard var s = IdentityStore.shared.prekeys() else { return }
+        guard var s = IdentityStore.shared.prekeys() else { throw EncryptionStorageError() }
         if s.uploaded {
             if let rotated = IdentityStore.shared.rotateSignedPrekeyIfNeeded() {
                 let body = try KeyWire.signedPrekeyBody(spk: rotated, spkSign: { try E2EECrypto.sign($0, with: id.sign) })
@@ -119,7 +128,7 @@ final class E2EEService: ObservableObject {
             }
         }
         s.uploaded = true
-        IdentityStore.shared.savePrekeys(s)
+        guard IdentityStore.shared.savePrekeys(s) else { throw EncryptionStorageError() }
     }
 
     private func replenishPrekeys(_ id: E2EELocalIdentity) async throws {
@@ -127,13 +136,14 @@ final class E2EEService: ObservableObject {
             try await BlindbanditAPI.request("v1/social/keys/devices/\(ChatRef.escape(id.deviceID))/prekeys/count")
         }
         let count = KeyWire.count(d) ?? 100
-        guard count < 20, var s = IdentityStore.shared.prekeys() else { return }
+        guard count < 20 else { return }
+        guard var s = IdentityStore.shared.prekeys() else { throw EncryptionStorageError() }
         var fresh: [(Int, String)] = []
         for _ in 0..<100 {
             let raw = E2EECrypto.b64u(P256.KeyAgreement.PrivateKey().rawRepresentation)
             s.opks[s.nextOPK] = raw; fresh.append((s.nextOPK, raw)); s.nextOPK += 1
         }
-        IdentityStore.shared.savePrekeys(s)
+        guard IdentityStore.shared.savePrekeys(s) else { throw EncryptionStorageError() }
         let body: [String: Any] = ["prekeys": KeyWire.prekeys(fresh)]
         try await SecurityAPI.gated(.keys) {
             try await BlindbanditAPI.request("v1/social/keys/devices/\(ChatRef.escape(id.deviceID))/prekeys", method: "POST", body: body)

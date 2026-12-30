@@ -4,6 +4,35 @@ import SwiftUI
 
 @MainActor
 final class BlindbanditTests: XCTestCase {
+    func testAppLockIsOptInAndPreservesExplicitChoice() {
+        let defaults = UserDefaults.standard
+        let key = SettingsKey.requireDeviceUnlock
+        let previous = defaults.object(forKey: key)
+        let configured = defaults.object(forKey: "lockConfigured")
+        defer {
+            if let previous { defaults.set(previous, forKey: key) } else { defaults.removeObject(forKey: key) }
+            if let configured { defaults.set(configured, forKey: "lockConfigured") } else { defaults.removeObject(forKey: "lockConfigured") }
+        }
+        defaults.removeObject(forKey: key)
+        defaults.removeObject(forKey: "lockConfigured")
+        XCTAssertFalse(DeviceLock().isRequired)
+        defaults.set(true, forKey: key)
+        XCTAssertTrue(DeviceLock().isRequired)
+        defaults.set(false, forKey: key)
+        XCTAssertFalse(DeviceLock().isRequired)
+        defaults.removeObject(forKey: key)
+        defaults.set(true, forKey: "lockConfigured")
+        XCTAssertTrue(DeviceLock().isRequired)
+    }
+
+    func testKeychainUpdatesExistingValue() {
+        let account = "test.keychain." + UUID().uuidString
+        defer { Keychain.delete(account) }
+        XCTAssertTrue(Keychain.set(Data("first".utf8), account: account))
+        XCTAssertTrue(Keychain.set(Data("second".utf8), account: account))
+        XCTAssertEqual(Keychain.get(account), Data("second".utf8))
+    }
+
     func testFirstPartyHostsAreAccepted() throws {
         let urls = [
             "https://mrblindbandit.net/",

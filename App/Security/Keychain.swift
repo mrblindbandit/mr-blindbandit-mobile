@@ -21,8 +21,16 @@ enum Keychain {
 
     @discardableResult
     static func set(_ data: Data, account: String, synced: Bool = false) -> Bool {
-        delete(account)
         let groups: [String?] = sharedGroup == nil ? [nil] : [sharedGroup, nil]
+        // Update an existing item in place. Never delete the old key before a write succeeds.
+        for group in groups {
+            for sync in [true, false] {
+                let query = base(account, synced: sync, group: group)
+                let result = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+                if result == errSecSuccess { return true }
+                if result != errSecItemNotFound && result != errSecMissingEntitlement { return false }
+            }
+        }
         let syncs: [Bool] = synced ? [true, false] : [false]
         for group in groups {
             for sync in syncs {
@@ -35,16 +43,34 @@ enum Keychain {
         return false
     }
 
-    static func get(_ account: String) -> Data? {
+    enum Lookup {
+        case found(Data)
+        case missing
+        case unavailable
+    }
+
+    /// Distinguish a genuinely missing item from a locked or unavailable Keychain.
+    static func lookup(_ account: String) -> Lookup {
+        var unavailable = false
         for group in [sharedGroup, nil] {
             var q = base(account, synced: false, group: group)
             q[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
             q[kSecReturnData as String] = true
             q[kSecMatchLimit as String] = kSecMatchLimitOne
             var out: CFTypeRef?
-            if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data { return d }
+            let status = SecItemCopyMatching(q as CFDictionary, &out)
+            if status == errSecSuccess {
+                if let d = out as? Data { return .found(d) }
+                return .unavailable
+            }
+            if status != errSecItemNotFound && status != errSecMissingEntitlement { unavailable = true }
             if group == nil { break }
         }
+        return unavailable ? .unavailable : .missing
+    }
+
+    static func get(_ account: String) -> Data? {
+        if case .found(let data) = lookup(account) { return data }
         return nil
     }
 

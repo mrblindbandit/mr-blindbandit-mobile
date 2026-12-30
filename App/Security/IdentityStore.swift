@@ -33,22 +33,31 @@ final class IdentityStore {
     func identity(handle: String, createIfMissing: Bool = true) -> E2EELocalIdentity? {
         lock.lock(); defer { lock.unlock() }
         let synced: SyncedIdentity
-        if let existing = Keychain.getCodable(SyncedIdentity.self, identityAccount) {
+        switch Keychain.lookup(identityAccount) {
+        case .found(let data):
+            guard let existing = try? JSONDecoder().decode(SyncedIdentity.self, from: data) else { return nil }
             synced = existing
-            if Keychain.get(deviceAccount) == nil { restoredFromICloud = true }
-        } else if !createIfMissing {
+            if case .missing = Keychain.lookup(deviceAccount) { restoredFromICloud = true }
+        case .unavailable:
             return nil
-        } else {
+        case .missing:
+            guard createIfMissing else { return nil }
             synced = SyncedIdentity(sign: E2EECrypto.b64u(P256.Signing.PrivateKey().rawRepresentation),
                                     dh: E2EECrypto.b64u(P256.KeyAgreement.PrivateKey().rawRepresentation),
                                     backupKey: E2EECrypto.b64u(E2EECrypto.random(32)), createdAt: Date().timeIntervalSince1970)
-            Keychain.setCodable(synced, identityAccount, synced: true)
+            guard Keychain.setCodable(synced, identityAccount, synced: true) else { return nil }
         }
         let deviceID: String
-        if let d = Keychain.get(deviceAccount), let s = String(data: d, encoding: .utf8) { deviceID = s } else {
+        switch Keychain.lookup(deviceAccount) {
+        case .found(let data):
+            guard let existing = String(data: data, encoding: .utf8), !existing.isEmpty else { return nil }
+            deviceID = existing
+        case .unavailable:
+            return nil
+        case .missing:
             guard createIfMissing else { return nil }
             deviceID = "d_ios_" + E2EECrypto.b64u(E2EECrypto.random(12))
-            Keychain.set(Data(deviceID.utf8), account: deviceAccount)
+            guard Keychain.set(Data(deviceID.utf8), account: deviceAccount) else { return nil }
         }
         guard let signRaw = try? E2EECrypto.unb64u(synced.sign), let dhRaw = try? E2EECrypto.unb64u(synced.dh),
               let sign = try? P256.Signing.PrivateKey(rawRepresentation: signRaw),
@@ -65,17 +74,22 @@ final class IdentityStore {
     // MARK: Prekeys (per device)
 
     func prekeys(createIfMissing: Bool = true) -> PrekeyState? {
-        if let s = Keychain.getCodable(PrekeyState.self, prekeyAccount) { return s }
+        switch Keychain.lookup(prekeyAccount) {
+        case .found(let data): return try? JSONDecoder().decode(PrekeyState.self, from: data)
+        case .unavailable: return nil
+        case .missing: break
+        }
         guard createIfMissing else { return nil }
         var opks: [Int: String] = [:]
         for i in 1...100 { opks[i] = E2EECrypto.b64u(P256.KeyAgreement.PrivateKey().rawRepresentation) }
         let s = PrekeyState(spkID: Int.random(in: 1...1_000_000), spk: E2EECrypto.b64u(P256.KeyAgreement.PrivateKey().rawRepresentation),
                             spkCreatedAt: Date().timeIntervalSince1970, previousSPK: [:], opks: opks, nextOPK: 101, uploaded: false)
-        Keychain.setCodable(s, prekeyAccount)
+        guard Keychain.setCodable(s, prekeyAccount) else { return nil }
         return s
     }
 
-    func savePrekeys(_ s: PrekeyState) { Keychain.setCodable(s, prekeyAccount) }
+    @discardableResult
+    func savePrekeys(_ s: PrekeyState) -> Bool { Keychain.setCodable(s, prekeyAccount) }
 
     /// Rotates the signed prekey every 7 days, keeping the previous one for 30 days for in-flight messages.
     func rotateSignedPrekeyIfNeeded() -> PrekeyState? {
@@ -85,7 +99,7 @@ final class IdentityStore {
         s.spkID = Int.random(in: 1...1_000_000)
         s.spk = E2EECrypto.b64u(P256.KeyAgreement.PrivateKey().rawRepresentation)
         s.spkCreatedAt = Date().timeIntervalSince1970
-        savePrekeys(s)
+        guard savePrekeys(s) else { return nil }
         return s
     }
 
@@ -98,7 +112,7 @@ final class IdentityStore {
         guard let s = try? JSONDecoder().decode(SyncedIdentity.self, from: d),
               (try? P256.Signing.PrivateKey(rawRepresentation: E2EECrypto.unb64u(s.sign))) != nil else { return false }
         lock.lock(); defer { lock.unlock() }
-        Keychain.setCodable(s, identityAccount, synced: true)
+        guard Keychain.setCodable(s, identityAccount, synced: true) else { return false }
         Keychain.delete(prekeyAccount)
         KeychainSessionStorage.shared.wipe()
         return true

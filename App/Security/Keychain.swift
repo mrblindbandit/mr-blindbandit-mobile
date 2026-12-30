@@ -43,16 +43,34 @@ enum Keychain {
         return false
     }
 
-    static func get(_ account: String) -> Data? {
+    enum Lookup {
+        case found(Data)
+        case missing
+        case unavailable
+    }
+
+    /// Distinguish a genuinely missing item from a locked or unavailable Keychain.
+    static func lookup(_ account: String) -> Lookup {
+        var unavailable = false
         for group in [sharedGroup, nil] {
             var q = base(account, synced: false, group: group)
             q[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
             q[kSecReturnData as String] = true
             q[kSecMatchLimit as String] = kSecMatchLimitOne
             var out: CFTypeRef?
-            if SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data { return d }
+            let status = SecItemCopyMatching(q as CFDictionary, &out)
+            if status == errSecSuccess {
+                if let d = out as? Data { return .found(d) }
+                return .unavailable
+            }
+            if status != errSecItemNotFound && status != errSecMissingEntitlement { unavailable = true }
             if group == nil { break }
         }
+        return unavailable ? .unavailable : .missing
+    }
+
+    static func get(_ account: String) -> Data? {
+        if case .found(let data) = lookup(account) { return data }
         return nil
     }
 

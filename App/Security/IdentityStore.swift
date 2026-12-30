@@ -75,7 +75,8 @@ final class IdentityStore {
         return s
     }
 
-    func savePrekeys(_ s: PrekeyState) { Keychain.setCodable(s, prekeyAccount) }
+    @discardableResult
+    func savePrekeys(_ s: PrekeyState) -> Bool { Keychain.setCodable(s, prekeyAccount) }
 
     /// Rotates the signed prekey every 7 days, keeping the previous one for 30 days for in-flight messages.
     func rotateSignedPrekeyIfNeeded() -> PrekeyState? {

@@ -15,7 +15,7 @@ final class DeviceLock: ObservableObject {
         unlocked = false
     }
 
-    /// The lock is a user setting (on by default). When the device has no passcode at all there is
+    /// The lock is an opt-in user setting. When the device has no passcode at all there is
     /// nothing to verify against, so the app opens rather than trapping the person on this screen.
     var isRequired: Bool {
         if StoreScreenshotMode.isActive { return false }
@@ -23,7 +23,7 @@ final class DeviceLock: ObservableObject {
         // UI tests on CI simulators have no passcode or biometrics to unlock with.
         if ProcessInfo.processInfo.arguments.contains("-UITestSkipAppLock") { return false }
         #endif
-        return UserDefaults.standard.object(forKey: SettingsKey.requireDeviceUnlock) as? Bool ?? true
+        return UserDefaults.standard.object(forKey: SettingsKey.requireDeviceUnlock) as? Bool ?? UserDefaults.standard.bool(forKey: "lockConfigured")
     }
 
     func unlock() {

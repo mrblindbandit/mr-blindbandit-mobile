@@ -28,7 +28,7 @@ struct Settings: View {
     @AppStorage(SettingsKey.startCallsWithCameraOff) private var startCallsWithCameraOff = false
     @AppStorage(SettingsKey.notifyMessages) private var notifyMessages = true
     @AppStorage(SettingsKey.notifyCalls) private var notifyCalls = true
-    @AppStorage(SettingsKey.requireDeviceUnlock) private var requireDeviceUnlock = true
+    @AppStorage(SettingsKey.requireDeviceUnlock) private var requireDeviceUnlock = UserDefaults.standard.bool(forKey: "lockConfigured")
     @AppStorage(ContentFilter.settingKey) private var filterOffensiveLanguage = true
     @AppStorage(SettingsKey.confirmBeforeSend) private var confirmBeforeSend = false
     @AppStorage(SettingsKey.enterKeySends) private var enterKeySends = false

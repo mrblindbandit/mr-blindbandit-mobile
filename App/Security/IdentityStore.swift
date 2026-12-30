@@ -42,13 +42,13 @@ final class IdentityStore {
             synced = SyncedIdentity(sign: E2EECrypto.b64u(P256.Signing.PrivateKey().rawRepresentation),
                                     dh: E2EECrypto.b64u(P256.KeyAgreement.PrivateKey().rawRepresentation),
                                     backupKey: E2EECrypto.b64u(E2EECrypto.random(32)), createdAt: Date().timeIntervalSince1970)
-            Keychain.setCodable(synced, identityAccount, synced: true)
+            guard Keychain.setCodable(synced, identityAccount, synced: true) else { return nil }
         }
         let deviceID: String
         if let d = Keychain.get(deviceAccount), let s = String(data: d, encoding: .utf8) { deviceID = s } else {
             guard createIfMissing else { return nil }
             deviceID = "d_ios_" + E2EECrypto.b64u(E2EECrypto.random(12))
-            Keychain.set(Data(deviceID.utf8), account: deviceAccount)
+            guard Keychain.set(Data(deviceID.utf8), account: deviceAccount) else { return nil }
         }
         guard let signRaw = try? E2EECrypto.unb64u(synced.sign), let dhRaw = try? E2EECrypto.unb64u(synced.dh),
               let sign = try? P256.Signing.PrivateKey(rawRepresentation: signRaw),
@@ -71,7 +71,7 @@ final class IdentityStore {
         for i in 1...100 { opks[i] = E2EECrypto.b64u(P256.KeyAgreement.PrivateKey().rawRepresentation) }
         let s = PrekeyState(spkID: Int.random(in: 1...1_000_000), spk: E2EECrypto.b64u(P256.KeyAgreement.PrivateKey().rawRepresentation),
                             spkCreatedAt: Date().timeIntervalSince1970, previousSPK: [:], opks: opks, nextOPK: 101, uploaded: false)
-        Keychain.setCodable(s, prekeyAccount)
+        guard Keychain.setCodable(s, prekeyAccount) else { return nil }
         return s
     }
 
@@ -98,7 +98,7 @@ final class IdentityStore {
         guard let s = try? JSONDecoder().decode(SyncedIdentity.self, from: d),
               (try? P256.Signing.PrivateKey(rawRepresentation: E2EECrypto.unb64u(s.sign))) != nil else { return false }
         lock.lock(); defer { lock.unlock() }
-        Keychain.setCodable(s, identityAccount, synced: true)
+        guard Keychain.setCodable(s, identityAccount, synced: true) else { return false }
         Keychain.delete(prekeyAccount)
         KeychainSessionStorage.shared.wipe()
         return true

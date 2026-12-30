@@ -171,7 +171,8 @@ enum CallSounds {
         } else if session.category == .playAndRecord {
             return
         } else {
-            try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers, .duckOthers])
+            // UI chimes mix with music and screen-reader audio without ducking it.
+            try? session.setCategory(.ambient, mode: .default, options: [.mixWithOthers])
         }
         try? session.setActive(true)
     }
